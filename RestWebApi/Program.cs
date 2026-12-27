@@ -1,8 +1,12 @@
+using Application.Abstractions.Authentication;
+using Application.Abstractions.Mail;
+using Application.Abstractions.Persistence;
 using Application.Orders.Commands;
 using Domain;
 using FluentValidation;
 using Infrastructure;
-using Infrastructure.Repositories;
+using Infrastructure.Authentication;
+using Infrastructure.Persistence;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -21,8 +25,8 @@ services.AddOpenApi();
 services.AddProblemDetails();
 services.AddExceptionHandler<GlobalExceptionHandler>();
 services.AddDbContext<ShopContext>(o => o.UseSqlServer(config.GetConnectionString("Shop")));
-services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
-services.AddScoped<IUnitOfWork, UnitOfWork>();
+services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+services.AddScoped<ICustomerRegistration, CustomerRegistration>();
 services.AddValidatorsFromAssemblyContaining<CreateOrderValidator>();
 services.AddMediatR(o => o.RegisterServicesFromAssemblyContaining<CreateOrderCommand>());
 
@@ -36,7 +40,7 @@ var bytes = Encoding.UTF8.GetBytes(config["Jwt:Key"] ?? "");
 if (bytes.Length < 32) throw new InvalidOperationException("Set Jwt:Key using user secrets (32+ bytes).");
 var key = new SymmetricSecurityKey(bytes);
 services.AddSingleton(key);
-services.AddScoped<IJwtService, JwtTokenService>();
+services.AddScoped<ITokenService, JwtTokenService>();
 services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
     o.MapInboundClaims = false;

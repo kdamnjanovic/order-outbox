@@ -1,16 +1,12 @@
+using Application.Abstractions.Authentication;
 using Domain;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
-namespace Infrastructure.Services;
+namespace Infrastructure.Authentication;
 
-public interface IJwtService
-{
-    string GenerateToken(ApplicationUser user, IList<string> roles);
-}
-
-public class JwtTokenService(SymmetricSecurityKey key) : IJwtService
+public class JwtTokenService(SymmetricSecurityKey key) : ITokenService
 {
     public string GenerateToken(ApplicationUser user, IList<string> roles)
     {

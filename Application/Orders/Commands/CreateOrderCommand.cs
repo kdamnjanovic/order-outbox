@@ -1,11 +1,9 @@
+using Application.Abstractions.Mail;
+using Application.Abstractions.Persistence;
 using Application.Exceptions;
 using Domain;
 using FluentValidation;
-using Infrastructure;
-using Infrastructure.Repositories;
-using Infrastructure.Services;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Orders.Commands;
 
@@ -29,16 +27,15 @@ public class CreateOrderValidator : AbstractValidator<CreateOrderCommand>
     }
 }
 
-public class CreateOrderCommandHandler(IRepository<Order> orders, IRepository<Product> products,
-    IUnitOfWork unit, IValidator<CreateOrderCommand> validator, MailSettings settings, IEmailService mail)
+public class CreateOrderCommandHandler(IUnitOfWork unit, IValidator<CreateOrderCommand> validator,
+    MailSettings settings, IEmailService mail)
     : IRequestHandler<CreateOrderCommand, OrderDto>
 {
     public async Task<OrderDto> Handle(CreateOrderCommand request, CancellationToken ct)
     {
         await validator.ValidateAndThrowAsync(request, ct);
         var ids = request.Items.Select(i => i.ProductId).ToArray();
-        var prices = await products.Query().Where(p => p.IsActive && ids.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.Price, ct);
+        var prices = await unit.ProductRepository.GetActivePricesAsync(ids, ct);
         if (prices.Count != ids.Length)
             throw new RequestException(400, "Unknown or inactive product.");
 
@@ -54,7 +51,7 @@ public class CreateOrderCommandHandler(IRepository<Order> orders, IRepository<Pr
             order.Confirmation = new OutboxMessage { Recipient = request.Email };
 
         // One tracked graph, one SQL transaction. Never send mail before the commit.
-        orders.Add(order);
+        unit.OrderRepository.Add(order);
         await unit.SaveChangesAsync(ct);
         var result = OrderDto.From(order);
         if (settings.Mode == DeliveryMode.Direct)

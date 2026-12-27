@@ -18,7 +18,7 @@ Use the .NET 10 SDK, PowerShell and SQL Server LocalDB on Windows. From the repo
 dotnet run --project RestWebApi -- --Mail:Scenario=FailOnce
 ```
 
-In another terminal, run `.\scripts\smoke.ps1`. It creates two test customers, places one order and checks that the second customer cannot read it. Watch the API console for **Retry scheduled**, then **DELIVERED** about ten seconds later. The console is a fake inbox; no real email is sent.
+In another terminal, run `.\scripts\smoke.ps1`. It creates two test customers, places one order and checks that the second customer cannot read it. Watch the API console for **Retry scheduled**, then **DELIVERED** about ten seconds later. The console is a fake inbox. The worker logs the current failure count every five seconds. With an empty queue, expect `0` before checkout, `1` while waiting for the retry and `0` after delivery.
 
 For a quick comparison, restart the API with each command separately and rerun the script:
 
@@ -33,10 +33,11 @@ Both simulate the same five-second delay. Which request makes you wait?
 
 - [OrdersController](RestWebApi/Controllers/OrdersController.cs) takes the customer ID from a JWT, not the cart.
 - [CreateOrderCommand](Application/Orders/Commands/CreateOrderCommand.cs) validates the items, looks up prices and commits the order.
-- [OutboxWorker](RestWebApi/Workers/OutboxWorker.cs) reads pending messages and records delivery attempts.
+- [EfUnitOfWork](Infrastructure/Persistence/EfUnitOfWork.cs) shares one SQL Server context across the product, order and Outbox repositories. Their [interfaces](Application/Abstractions/Persistence) live in Application.
+- [OutboxWorker](RestWebApi/Workers/OutboxWorker.cs) runs [delivery](Application/Outbox/Commands/ProcessNextOutboxMessageCommand.cs) and [failure counting](Application/Outbox/Queries/CountFailedOutboxMessagesQuery.cs) in separate scopes.
 
 **One limit worth testing:** set `--Mail:Scenario=CrashAfterSend`. The fake sender accepts the message but loses the acknowledgement. The worker can send the same message twice. A durable outbox is not an exactly-once guarantee.
 
 [API & setup notes](docs/API.md) · [ER diagram](docs/PMOV.png) · [Project report](docs/Project.docx)
 
-Student project for Advanced .NET Technologies. First implementation; experiment results are still pending.
+Student project for Advanced .NET Technologies.

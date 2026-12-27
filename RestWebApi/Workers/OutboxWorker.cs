@@ -1,56 +1,60 @@
-using Infrastructure;
-using Infrastructure.Services;
-using Microsoft.EntityFrameworkCore;
+using Application.Outbox.Commands;
+using Application.Outbox.Queries;
+using MediatR;
 
 namespace RestWebApi.Workers;
 
-public class OutboxWorker(IServiceScopeFactory scopes, IEmailService mail,
+public sealed class OutboxWorker(IServiceScopeFactory scopes,
     ILogger<OutboxWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(MonitorFailuresAsync(stoppingToken), DeliverAsync(stoppingToken));
+
+    private async Task MonitorFailuresAsync(CancellationToken ct)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            do
+            {
+                try
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+                    int failed = await sender.Send(new CountFailedOutboxMessagesQuery(), ct);
+                    logger.LogInformation("Outbox currently failed: {FailedCount}", failed);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "Could not count failed Outbox messages.");
+                }
+            }
+            while (await timer.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    private async Task DeliverAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                if (await ProcessNextAsync(stoppingToken)) continue;
+                await using var scope = scopes.CreateAsyncScope();
+                var sender = scope.ServiceProvider.GetRequiredService<ISender>();
+                if (await sender.Send(new ProcessNextOutboxMessageCommand(), ct))
+                    continue;
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
                 logger.LogError(ex, "Outbox polling failed.");
             }
-            await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
-    }
-
-    private async Task<bool> ProcessNextAsync(CancellationToken ct)
-    {
-        // Each attempt gets a fresh context. This demo assumes a single worker.
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ShopContext>();
-        var now = DateTime.UtcNow;
-        var message = await db.OutboxMessages.Include(m => m.Order).ThenInclude(o => o.Items)
-            .Where(m => m.SentAtUtc == null && m.NextAttemptUtc <= now)
-            .OrderBy(m => m.NextAttemptUtc).ThenBy(m => m.Id).FirstOrDefaultAsync(ct);
-        if (message == null) return false;
-
-        message.Attempts++;
-        try
-        {
-            var total = message.Order.Items.Sum(i => i.UnitPrice * i.Quantity);
-            await mail.SendAsync(new Receipt(message.Id, message.OrderId, message.Recipient, total), ct);
-            // A crash between SendAsync and this commit can cause a duplicate.
-            message.SentAtUtc = DateTime.UtcNow;
-            message.LastError = null;
-        }
-        catch (Exception ex) when (ex is MailUnavailableException or LostAcknowledgementException)
-        {
-            message.LastError = ex.Message;
-            message.NextAttemptUtc = DateTime.UtcNow.AddSeconds(10);
-            logger.LogWarning("Retry scheduled for {MessageId}: {Reason}", message.Id, ex.Message);
-        }
-        await db.SaveChangesAsync(ct);
-        return true;
     }
 }
