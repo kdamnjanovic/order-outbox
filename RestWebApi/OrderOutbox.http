@@ -1,0 +1,136 @@
+@base = http://localhost:5180
+@email = kupac@example.test
+@password = Primer42!
+@adminPassword = DemoAdmin42!
+@productId = 2
+
+### 01 Registracija kupca  - 201
+POST {{base}}/api/auth/v1/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 02 Prijava kupca - 200
+# @name login
+POST {{base}}/api/auth/v1/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 03 Pretraga kataloga - 200
+GET {{base}}/api/products/v1?name=Pen
+
+### 04 Kreiranje porudzbine - 201, ukupno 975 RSD
+# @name order
+POST {{base}}/porudzbine
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 2, "quantity": 1 }
+  ]
+}
+
+### 05 Moje porudzbine - 200
+GET {{base}}/api/orders/v1
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 06 Porudzbina iz zahteva 04 - 200
+GET {{base}}/api/orders/v1/{{order.response.body.$.id}}
+Authorization: Bearer {{login.response.body.$.token}}
+
+### 07 Svi aktivni proizvodi
+GET {{base}}/api/products/v1
+
+### 08 Detalji proizvoda
+GET {{base}}/api/products/v1/{{productId}}
+
+### 09 Prijava administratora lokalnog demo servera
+# @name admin
+POST {{base}}/api/auth/v1/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.test",
+  "password": "{{adminPassword}}"
+}
+
+### 10 Potvrda porudzbine iz zahteva 04
+GET {{base}}/api/outbox/v1?orderId={{order.response.body.$.id}}
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 11 Poslednjih 100 poruka
+GET {{base}}/api/outbox/v1
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 12 Dodavanje probnog proizvoda - 201
+# @name product
+POST {{base}}/api/products/v1
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "name": "Marker",
+  "description": "Plavi marker",
+  "price": 120.00
+}
+
+### 13 Izmena probnog proizvoda - 204
+PUT {{base}}/api/products/v1/{{product.response.body.$.id}}
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "name": "Marker",
+  "description": "Crveni marker",
+  "price": 135.00
+}
+
+### 14 Povlacenje samo probnog proizvoda iz zahteva 12 - 204
+DELETE {{base}}/api/products/v1/{{product.response.body.$.id}}
+Authorization: Bearer {{admin.response.body.$.token}}
+
+### 15 Alternativna ruta - pravi NOVU porudzbinu
+POST {{base}}/api/orders/v1
+Authorization: Bearer {{login.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 2, "quantity": 1 }
+  ]
+}
+
+### 16a Prijava na Direct server (isti kupac)
+# @name directLogin
+POST http://localhost:5181/api/auth/v1/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### 16b Direct + AlwaysFail - 503. 
+POST http://localhost:5181/porudzbine
+Authorization: Bearer {{directLogin.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "productId": 1, "quantity": 2 },
+    { "productId": 2, "quantity": 1 }
+  ]
+}
+
+### 17 OpenAPI u razvojnom okruzenju
+GET {{base}}/openapi/v1.json

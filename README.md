@@ -9,9 +9,28 @@ I built this small ASP.NET Core REST API to try two answers to that question. Bo
 | Direct | Save the order, then wait for email. | The API returns 503 even though the order exists. |
 | Outbox | Save the order and a pending message in one transaction. Return 201. | A background worker retries the message, not the order. |
 
+## Project materials
+
+- [Project report (Word)](docs/Order_Outbox_Katarina_2023-0083.docx)
+- [Presentation (PDF)](docs/Order_Outbox_Prezentacija.pdf)
+- [Entity relationship diagram](docs/ER.png)
+- [API guide](docs/API.md) and [Visual Studio HTTP requests](RestWebApi/OrderOutbox.http)
+
 ## Try it locally
 
-Use the .NET 10 SDK, PowerShell and SQL Server LocalDB on Windows. From the repository root:
+Use the .NET 10 SDK, PowerShell and SQL Server LocalDB on Windows. Run the commands from the repository root.
+
+### Interactive demo
+
+```powershell
+.\scripts\http-demo.ps1
+```
+
+Open [OrderOutbox.http](RestWebApi/OrderOutbox.http) in Visual Studio and select **Send Request** for 01 (register once), 02 (sign in), 03 (search) and 04 (place an order). The demo uses a separate LocalDB database. See the [API guide](docs/API.md) to reproduce a Direct failure on port 5181.
+
+### Automated retry check
+
+Stop the demo on port 5180 before starting this example. The setup script applies migrations to the configured shop database.
 
 ```powershell
 .\scripts\setup.ps1
@@ -37,7 +56,5 @@ Both simulate the same five-second delay. Which request makes you wait?
 - [OutboxWorker](RestWebApi/Workers/OutboxWorker.cs) runs [delivery](Application/Outbox/Commands/ProcessNextOutboxMessageCommand.cs) and [failure counting](Application/Outbox/Queries/CountFailedOutboxMessagesQuery.cs) in separate scopes.
 
 **One limit worth testing:** set `--Mail:Scenario=CrashAfterSend`. The fake sender accepts the message but loses the acknowledgement. The worker can send the same message twice. A durable outbox is not an exactly-once guarantee.
-
-[API & setup notes](docs/API.md) · [ER diagram](docs/PMOV.png) · [Project report](docs/Project.docx)
 
 Student project for Advanced .NET Technologies.
