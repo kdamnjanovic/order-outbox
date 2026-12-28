@@ -11,8 +11,8 @@ I built this small ASP.NET Core REST API to try two answers to that question. Bo
 
 ## Project materials
 
-- [Project report (Word)](docs/Order_Outbox_Katarina_2023-0083.docx)
-- [Presentation (PDF)](docs/Order_Outbox_Prezentacija.pdf)
+- [Project report (PDF)](docs/Order_Outbox_Katarina_2023-0083.pdf)
+- [Presentation (PDF)](docs/Order_Outbox.pdf)
 - [Entity relationship diagram](docs/ER.png)
 - [API guide](docs/API.md) and [Visual Studio HTTP requests](RestWebApi/OrderOutbox.http)
 
